@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dx11-proxy",
+    "crates/lowspec-demo",
+    "crates/lowspec-launcher",
+]

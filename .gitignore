@@ -1,0 +1,11 @@
+/target/
+/dist/
+**/.lowspec_backup/
+**/lowspec_demo_stats.json
+**/lowspec_proxy_stats.json
+**/lowspec_library.json
+**/lowspec_profile.json
+**/lowspec_proxy.ini
+**/lowspec_demo.ini
+**/*.bak
+**/*.pdb
