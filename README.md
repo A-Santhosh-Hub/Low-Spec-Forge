@@ -58,3 +58,8 @@ This runs workspace tests (`cargo test --workspace`), builds `dx11-proxy` (`d3d1
 
 ## Safety Notice
 LowSpecForge is intended **strictly for offline, single-player games**. Do not deploy DLL proxies into online multiplayer games with anti-cheat systems; LowSpecForge automatically checks for common anti-cheat files and disables proxy installation when detected.
+
+
+
+
+# Working 
