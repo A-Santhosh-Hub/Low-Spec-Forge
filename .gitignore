@@ -1,11 +1,21 @@
+# Build output
 /target/
 /dist/
-**/.lowspec_backup/
-**/lowspec_demo_stats.json
-**/lowspec_proxy_stats.json
-**/lowspec_library.json
-**/lowspec_profile.json
-**/lowspec_proxy.ini
-**/lowspec_demo.ini
-**/*.bak
 **/*.pdb
+
+# Files LowSpecForge writes next to games / in test folders
+**/.lowspec_backup/
+**/lowspec_*.json
+**/lowspec_*.ini
+**/lowspec_*.log
+**/lowspec_*.csv
+**/lowspec_*.txt
+**/*.bak
+
+# Never commit games, screenshots, archives or local databases
+/Assassin's Creed*/
+*.forge
+*.png
+*.jpg
+*.zip
+*.db

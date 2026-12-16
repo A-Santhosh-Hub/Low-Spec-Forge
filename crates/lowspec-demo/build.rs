@@ -74,6 +74,9 @@ fn main() {
     let shader_dir = manifest_dir.join("..").join("..").join("shaders");
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
 
+    println!("cargo:rustc-link-arg-bins=/EXPORT:NvOptimusEnablement,DATA");
+    println!("cargo:rustc-link-arg-bins=/EXPORT:AmdPowerXpressRequestHighPerformance,DATA");
+
     let scene_hlsl = shader_dir.join("scene.hlsl");
     let upscale_hlsl = shader_dir.join("upscale_cas.hlsl");
 

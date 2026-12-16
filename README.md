@@ -1,68 +1,141 @@
 # LowSpecForge
 
-Play high-graphics offline PC games smoothly on low- and mid-spec hardware.
+Play heavy offline PC games more smoothly on low-spec Windows laptops and PCs — including games installed on a slow mechanical hard disk.
 
-**LowSpecForge** is a lightweight Windows game optimizer, launcher, and DirectX 11 + HLSL compression toolkit written in **Rust** and **HLSL**. Select any offline game `.exe`, apply reversible low-spec optimizations (render-scale reduction, texture mipmap compression, MSAA removal, and heavy shadow/fog stripping), and launch with one click.
+LowSpecForge is a Windows desktop optimizer and launcher written in **Rust** and **HLSL**. Pick a game's `.exe`, and it:
 
----
+- lowers the game's graphics settings for you (reversible, with a backup);
+- loads a DirectX 11 / DXGI proxy that measures frame times and fixes frame pacing;
+- makes HDD-installed games load and stream with fewer freezes;
+- frees CPU, disk and RAM from background apps while you play.
 
-## Features
-- **Play High-End Games on Low-Spec GPUs:** Reduces GPU pixel shading load and VRAM pressure so demanding offline story-mode titles run smoothly.
-- **Automatic Hardware & `.exe` Analysis:**
-  - Probes your CPU, RAM, GPU, and dedicated VRAM via Windows DXGI.
-  - Parses Windows PE32/PE64 headers to detect architecture (`x64`/`x86`), graphics APIs (`DirectX 11`, `DirectX 12`, `DXGI`, `Vulkan`, `OpenGL`), game engines (Unreal Engine 4/5, Unity, Rockstar RAGE, DirectX 11), and anti-cheat presence.
-- **3-Layer Optimization Engine:**
-  1. **Reversible Config Optimizer:** Backs up original configs to `.lowspec_backup/` before patching Unreal Engine (`Engine.ini`, `Scalability.ini`, `GameUserSettings.ini`), Rockstar RAGE (`system.xml`), or Unity launch flags (`-force-d3d11`, low-res width/height). Includes 1-click **Restore Original**.
-  2. **Rust DirectX 11 Proxy (`d3d11.dll`):** Forwards DX11 calls to `System32\d3d11.dll`, shifts `MipLODBias` and caps `MaxAnisotropy` in `CreateSamplerState`, disables expensive MSAA in `CreateRasterizerState`, and tracks texture VRAM allocations live.
-  3. **HLSL Spatial Upscaler (`upscale_cas.hlsl`) & Live 3D Benchmark:** Built-in DX11 + HLSL 3D benchmark (`lowspec-demo.exe`) comparing **High-Spec Native** vs. **Low-Spec Compressed + Contrast-Adaptive Sharpening (CAS)** in real time.
-- **Single-File Portable `.exe`:** No installer or zip extraction required to run—just double-click `LowSpecForge.exe`.
+> Status: student project, work in progress. See **[Project status](#project-status)** for what works and what doesn't yet.
 
 ---
 
-## Executable (`LowSpecForge-v1.0.0.exe`) Details
+## Quick start
 
-| Property | Value |
+Requirements: Windows 10 or 11 (64-bit) and an internet connection for the first build.
+
+1. Download the ZIP (or `git clone` the repository) and extract it.
+2. Double-click **`setup.bat`**. It will:
+   - read [`requirements.txt`](requirements.txt) and install anything missing with `winget`: the Rust toolchain and the Visual Studio 2022 C++ Build Tools with the Windows SDK (needed for `fxc.exe`, the HLSL compiler);
+   - build everything; Cargo downloads the Rust libraries pinned in `Cargo.lock` automatically;
+   - start `dist\LowSpecForge.exe`.
+3. Next time, double-click **`run.bat`**.
+
+The first build takes a few minutes. If the Build Tools were just installed, Windows may need a restart before running `setup.bat` again.
+
+Options: `setup.ps1 -NoRun` (build only), `setup.ps1 -SkipTests` (skip unit tests).
+
+### Using it
+1. **Browse .exe...** and pick an offline, single-player game.
+2. Pick a preset (**Max FPS**, **GTX 1650 Balanced** or **Quality**), adjust the sliders and checkboxes if you like, and click **Apply Compression**.
+3. Click **Launch Compressed**.
+   - Game on an HDD: keep **HDD Booster**, **Game Boost** and **Windows tweaks** ticked. The first session teaches the booster which parts of the game files are read; later launches preload them.
+   - From a shortcut: `LowSpecForge.exe --launch "D:\Games\Game\game.exe"`.
+4. **Restore Original** puts every changed file and setting back.
+
+---
+
+## Project status
+
+### Completed
+| Area | What it does |
 | :--- | :--- |
-| **File** | `LowSpecForge-v1.0.0.exe` |
-| **Size** | ~1.42 MB (standalone) |
-| **Platform** | Windows 10 / 11 (x64) |
-| **Built With** | Rust (MSVC) + HLSL (`fxc` / `dxc`) + Windows DX11 / DXGI |
-| **Bundled Runtime** | Embedded `d3d11.dll` proxy (~194 KB) & `lowspec-demo.exe` 3D benchmark (~270 KB), auto-extracted to `%LOCALAPPDATA%\LowSpecForge\runtime\` |
-| **Saved Library Path** | `%LOCALAPPDATA%\LowSpecForge\lowspec_library.json` |
-| **Per-Game Backups** | `<game_folder>\.lowspec_backup\` (100% reversible) |
+| Game analysis | Reads the PE header (x86/x64, DX11/DX12/Vulkan/OpenGL imports), detects the engine (Unreal, Unity, RAGE, AnvilNext), anti-cheat files, HDD vs SSD, and the game's settings files (also in OneDrive-redirected Documents) |
+| Settings optimizer (reversible) | Unreal Engine (`Engine.ini`, `Scalability.ini`, `GameUserSettings.ini`), RDR2 `system.xml`, AC Rogue `AssassinRogue.ini`, Unity launch flags. Originals are backed up to `.lowspec_backup/` |
+| DX11 proxy (`d3d11.dll`) | Forwards to the system DLL; sampler LOD bias / anisotropy caps, MSAA removal, texture VRAM estimate, HLSL upscaler (Catmull-Rom + CAS), precise frame limiter, hot-reloaded `lowspec_proxy.ini` |
+| DX12 proxy (`dxgi.dll`) | All 20 dxgi exports forwarded, `Present`/`Present1` hooks: frame-time stats, limiter, F10 benchmark |
+| Injection launch | When the game folder is read-only, the proxy is injected into the suspended game process instead of copied (no game file modified, no admin rights) |
+| Benchmark & telemetry | F10 in-game capture: avg FPS, 1% / 0.1% lows, p99, worst frame, stutters; history CSV; FPS timeline; time to first frame |
+| HDD mode | DirectStorage switched to buffered (RAM-cached) reads on HDDs; block-level read learning; low-priority preload in disk order with back-off |
+| Game Boost | Background apps get lower CPU / I-O / memory priority and their RAM trimmed while the game runs; restored on exit or after a crash |
+| Windows tweaks | Game DVR background recording off, Game Mode on (old values restored) |
+| Launcher extras | dGPU preference for Optimus laptops, High Performance power plan (OEM GUIDs found by name), safe display-mode fallback |
+| Demo | `lowspec-demo.exe`: a DX11 + HLSL scene to compare native vs. low-res + CAS rendering |
+| Tests | Unit tests for config parsing, ini patchers, profile merging, prefetch planning, DLL forwarding and injection |
+
+### In progress
+- **AC Black Flag Resynced settings patcher** (`patch_ac_black_flag_resynced_ini`). It switches to a custom lowest profile with **ray-traced GI off**, which the in-game Ultra Low preset keeps on (about 450 MB of VRAM). The game accepts the change; the FPS gain has **not been measured yet**.
+- **Frame generation preset.** AMD FSR Frame Generation works on a GTX 1650 in this game (`frame_generation_type=2`, `frame_generation_interpolation_count=1`). It is not yet part of the preset.
+
+### Not done yet
+- Automatic tuning loop (benchmark → change one setting → keep what helps).
+- A generic settings lowerer for engines without a dedicated patcher.
+- Proxy upscaler and sampler tweaks for DX12 games (DX11 only today).
+- Vulkan / OpenGL games (detected, not optimized).
+- Signed release builds and an installer.
 
 ---
 
-## Quick Start (End Users)
-1. Download **`LowSpecForge-v1.0.0.exe`** from the **Releases** page.
-2. Double-click the `.exe` to open the **LowSpecForge** control panel.
-3. Click **Browse .exe...** to select any offline story-mode game `.exe` (or test immediately with **Run Live GPU Benchmark** / **Open Live 3D Window**).
-4. Pick a preset (**Ultra Low 50%**, **GTX 1650 4GB 60%**, or **Sharp Story 75%**), click **Apply Low-Spec Compression**, and click **Launch Game Compressed**.
-5. Click **Restore Original** anytime to revert all game files back to default.
+## Measured results
+
+Test machine: i5-10300H, GTX 1650 4 GB laptop, 16 GB RAM, games on a 5400 rpm HDD.
+
+**Assassin's Creed Rogue (DX11).** The engine is capped at 60 FPS.
+
+| Setup | Avg FPS | 1% low | GPU load |
+| :--- | ---: | ---: | ---: |
+| Original, 1280x720 window | 59.3 | 28.3 | ~38% |
+| Original, 1920x1080 | 60.1 | 45.3 | ~55% |
+| LowSpecForge preset, 1920x1080, 60 FPS cap | 59.9 | 45.8 | ~37% |
+
+Same FPS at full 1080p with about 30% less GPU load. The camera paths differed between the 1080p runs, so treat the GPU numbers as indicative.
+
+**AC Black Flag Resynced (DX12 + DirectStorage)**, on the HDD, launched with injection.
+
+The table below comes from 60-second gameplay runs on the same save.
+
+| Setup | Load save | Avg FPS | 1% low | Worst frame | HDD read |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Original | 114-121 s | 24.7-25.6 | 1.8-2.6 | 2075-2356 ms | 3.8-4.0 GB |
+| DirectStorage buffered only | 104 s | 26.4 | 6.1 | 505 ms | 2.6 GB |
+| Full HDD mode (best run) | 98 s | 28.0 | 6.7 | 227 ms | 3.0 GB |
+
+- The multi-second freezes are gone, and loading is 15-30% faster.
+- Average FPS barely moves. The game's built-in benchmark explains why (Ultra Low, 1600x900):
+  - the CPU takes 39 ms per frame and the GPU 33 ms, so the CPU is the main limit;
+  - VRAM is over budget (3514 MB used against a 3344 MB budget);
+  - dynamic resolution with a 30 FPS target spends any freed GPU time on sharpness, not on frames.
+- That is why ray-traced GI off (less VRAM) and frame generation (more displayed FPS when the CPU is the limit) are the next steps.
+- Results vary run to run, so ranges are shown.
 
 ---
 
-## Build from Source
-### Prerequisites
-- Rust (`rustc` + `cargo`, MSVC toolchain)
-- Visual Studio C++ Build Tools + Windows 10/11 SDK (`fxc.exe`)
-- *(Optional)* DirectX Shader Compiler (`dxc.exe`) for SM 6.0 validation
+## Repository layout
 
-### Build Standalone `.exe`
+```
+crates/
+  dx11-proxy/        Proxy DLL (d3d11.dll / dxgi.dll / injected): hooks, stats, limiter,
+                     upscaler, DirectStorage + I/O learning (iohook.rs)
+  lowspec-launcher/  Desktop app (egui): scanner, optimizer, HDD booster, game boost,
+                     injection, GUI
+  lowspec-demo/      DX11 + HLSL demo scene / pipeline benchmark
+shaders/             HLSL: proxy upscaler, CAS upscaler, demo scene
+build-exe.ps1        Tests + release build + packaging into dist\
+setup.bat/.ps1       Installs requirements.txt prerequisites, builds, runs
+run.bat              Starts the built app (builds it first if needed)
+requirements.txt     System prerequisites (winget package IDs)
+```
+
+### Manual build
 ```powershell
 .\build-exe.ps1
 ```
-This runs workspace tests (`cargo test --workspace`), builds `dx11-proxy` (`d3d11.dll`) and `lowspec-demo` (`lowspec-demo.exe`) in release mode, and packages the single standalone executable into `dist\LowSpecForge.exe`.
+This runs the tests (`cargo test --workspace`), builds the proxy DLL and the demo in release mode, and builds the launcher with the `bundle` feature. That embeds the proxy and demo, so `dist\LowSpecForge.exe` is a single file. At runtime they are extracted to `%LOCALAPPDATA%\LowSpecForge\runtime\`.
+
+### Where LowSpecForge writes
+| What | Where |
+| :--- | :--- |
+| Settings backups | `<game folder>\.lowspec_backup\`, or the data folder below |
+| Per-game data (proxy ini, stats, I/O profile) | The game folder, or `%LOCALAPPDATA%\LowSpecForge\gamedata\<game>-<hash>\` if it is read-only |
+| Game library | `%LOCALAPPDATA%\LowSpecForge\lowspec_library.json` |
+| Session log | `%LOCALAPPDATA%\LowSpecForge\session.log` |
 
 ---
 
-## Safety Notice
-LowSpecForge is intended **strictly for offline, single-player games**. Do not deploy DLL proxies into online multiplayer games with anti-cheat systems; LowSpecForge automatically checks for common anti-cheat files and disables proxy installation when detected.
+## Safety notice
+LowSpecForge is meant **only for offline, single-player games**. Do not load DLL proxies into online games with anti-cheat. LowSpecForge refuses to install the proxy when it finds common anti-cheat files (Easy Anti-Cheat, BattlEye, Vanguard, Ricochet, FairFight).
 
-
-
-
-# Working 
-combined project.
-
-
+Game Boost changes the priority of your own background apps while a game runs, and restores them afterwards. Windows tweaks and settings changes are undone by **Restore Original**.

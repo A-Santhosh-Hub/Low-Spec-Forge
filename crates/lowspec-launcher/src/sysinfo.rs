@@ -1,5 +1,8 @@
 use std::mem::{size_of, zeroed};
+use std::os::windows::process::CommandExt;
 use std::process::Command;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 use serde::Serialize;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
@@ -26,10 +29,27 @@ pub struct HardwareProfile {
     pub recommended_mip_bias: f32,
     pub bottleneck_note: String,
     pub top_ram_processes: Vec<RamConsumer>,
+    pub power_plan: String,
+}
+
+fn query_power_plan() -> String {
+    Command::new("powercfg")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["/getactivescheme"])
+        .output()
+        .ok()
+        .and_then(|o| {
+            let t = String::from_utf8_lossy(&o.stdout).into_owned();
+            let start = t.find('(')?;
+            let end = t.rfind(')')?;
+            (end > start).then(|| t[start + 1..end].to_string())
+        })
+        .unwrap_or_else(|| "Unknown".to_string())
 }
 
 fn query_cpu_name() -> String {
     let out = Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
         .args([
             "-NoProfile",
             "-Command",
@@ -49,6 +69,7 @@ fn query_cpu_name() -> String {
 
 fn query_top_ram_processes() -> Vec<RamConsumer> {
     let out = Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
         .args([
             "-NoProfile",
             "-Command",
@@ -127,6 +148,7 @@ pub fn probe_hardware() -> HardwareProfile {
     let cpu_name = query_cpu_name();
     let (gpu_name, vram_mb) = query_primary_gpu();
     let top_ram_processes = query_top_ram_processes();
+    let power_plan = query_power_plan();
 
     let (recommended_preset, recommended_scale, recommended_mip_bias, bottleneck_note) =
         if vram_mb <= 2200 {
@@ -141,7 +163,7 @@ pub fn probe_hardware() -> HardwareProfile {
                 "Low-Spec 4GB Preset (60% Scale + HLSL CAS + Mip Bias +1.5)".to_string(),
                 0.60,
                 1.5,
-                "4 GB VRAM class GPU detected (like GTX 1650): 60% internal render + HLSL CAS + mip clamping keeps textures inside VRAM.".to_string(),
+                "4 GB VRAM class GPU (like GTX 1650): keep textures at the highest level that fits, cut shadows / AO / volumetrics first, cap FPS for even pacing.".to_string(),
             )
         } else {
             (
@@ -152,7 +174,14 @@ pub fn probe_hardware() -> HardwareProfile {
             )
         };
 
+    let bottleneck_note = if power_plan.to_ascii_lowercase().contains("saver") {
+        format!("POWER SAVER PLAN ACTIVE: CPU/GPU are throttled - enable the power option before gaming. {bottleneck_note}")
+    } else {
+        bottleneck_note
+    };
+
     HardwareProfile {
+        power_plan,
         cpu_name,
         logical_cores: sys_info.dwNumberOfProcessors,
         total_ram_gb: (total_ram_gb * 10.0).round() / 10.0,

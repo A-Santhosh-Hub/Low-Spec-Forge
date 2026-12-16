@@ -1,3 +1,4 @@
+#![windows_subsystem = "windows"]
 #![allow(non_snake_case)]
 
 use std::env;
@@ -46,6 +47,15 @@ const SCENE_VS_CSO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/scene_vs.c
 const SCENE_PS_CSO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/scene_ps.cso"));
 const UPSCALE_VS_CSO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/upscale_vs.cso"));
 const UPSCALE_PS_CSO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/upscale_ps.cso"));
+
+/// Optimus / PowerXpress hints: make laptops run this benchmark on the dedicated GPU instead
+/// of the integrated one (exported via /EXPORT in build.rs).
+#[unsafe(no_mangle)]
+#[used]
+pub static NvOptimusEnablement: u32 = 1;
+#[unsafe(no_mangle)]
+#[used]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 1;
 
 const WINDOW_W: u32 = 1280;
 const WINDOW_H: u32 = 720;

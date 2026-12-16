@@ -1,40 +1,64 @@
+#![windows_subsystem = "windows"]
+
+mod game_boost;
+mod gui;
+mod hdd_boost;
+mod hud;
+mod inject;
 mod optimizer;
 mod scanner;
 mod sysinfo;
-mod web;
 
-use std::env;
-use std::process;
+use std::io::Write as _;
 
-fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let mut port: u16 = 8899;
-    let mut open_window = true;
+use eframe::egui;
 
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--no-open" => open_window = false,
-            "--port" if i + 1 < args.len() => {
-                port = args[i + 1].parse::<u16>().unwrap_or(8899);
-                i += 1;
+/// Headless log for the command-line modes (this is a GUI-subsystem exe: no console).
+fn cli_log(line: String) {
+    let path = optimizer::app_data_dir().join("session.log");
+    let _ = std::fs::create_dir_all(optimizer::app_data_dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[{t}] {line}");
+    }
+}
+
+fn main() -> eframe::Result {
+    let args: Vec<String> = std::env::args().collect();
+    let _ = optimizer::ensure_runtime_extracted();
+    // `LowSpecForge.exe --launch "C:\Games\Game.exe"`: boosted launch without the window
+    // (HDD prefetch -> start game -> background demotion until the game exits). Handy as a
+    // desktop shortcut.
+    if args.len() >= 3 && args[1] == "--launch" {
+        match optimizer::boosted_launch(&args[2], cli_log) {
+            Ok((msg, watcher)) => {
+                cli_log(msg);
+                let _ = watcher.join();
             }
-            "--help" | "-h" => {
-                println!("LowSpecForge — Offline Low-Spec Game Launcher & Optimizer");
-                println!("Usage: lowspec-launcher [--port <PORT>] [--no-open]");
-                return;
-            }
-            _ => {}
+            Err(e) => cli_log(format!("Launch failed: {e}")),
         }
-        i += 1;
+        return Ok(());
     }
 
-    if let Err(err) = optimizer::ensure_runtime_extracted() {
-        eprintln!("Warning: {err}");
-    }
+    // A previous session whose launcher was closed mid-game: undo its background demotions.
+    let _ = game_boost::restore_background();
+    hud::spawn_hud_thread();
+    let initial_exe = args.get(1).cloned();
 
-    if let Err(err) = web::serve(port, open_window) {
-        eprintln!("Error: {err}");
-        process::exit(1);
-    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("LowSpecForge — Offline Game Compressor & Launcher")
+            .with_inner_size([1180.0, 780.0])
+            .with_min_inner_size([900.0, 620.0]),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "LowSpecForge",
+        options,
+        Box::new(move |cc| Ok(Box::new(gui::LowSpecApp::new(cc, initial_exe)))),
+    )
 }
